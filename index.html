@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Dany Explains – plán videí</title>
+<style>
+  :root { --bg:#0d0d0d; --panel:#1a1a1a; --line:#2b2b2b; --text:#f2f2f2; --muted:#9a9a9a; --orange:#ff8a1f; --green:#3ecf6e; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  header { position:sticky; top:0; z-index:2; background:rgba(13,13,13,.94); backdrop-filter:blur(8px); border-bottom:1px solid var(--line); padding:14px 18px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  h1 { font-size:20px; margin:0; } h1 b { color:var(--orange); }
+  .muted { color:var(--muted); font-size:13px; }
+  .spacer { flex:1; }
+  button, input, select { font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:9px 12px; }
+  button { cursor:pointer; } button.primary { background:var(--orange); color:#111; border-color:var(--orange); font-weight:700; }
+  #login { max-width:360px; margin:12vh auto; padding:28px; background:var(--panel); border:1px solid var(--line); border-radius:18px; }
+  #login h1 { margin-bottom:6px; } #login label { display:block; margin:14px 0 6px; font-size:14px; color:var(--muted); }
+  #login input { width:100%; } #login button { width:100%; margin-top:18px; }
+  #err { color:#ff6b6b; min-height:22px; margin-top:10px; font-size:14px; }
+  main { max-width:1100px; margin:0 auto; padding:18px; }
+  .stats { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+  .stat { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 14px; }
+  .stat b { font-size:22px; display:block; }
+  .day { margin:22px 0 8px; font-weight:700; color:var(--orange); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; display:flex; gap:12px; padding:10px; }
+  .card img { width:78px; height:139px; object-fit:cover; border-radius:8px; background:#000; flex:none; }
+  .card .t { font-weight:650; font-size:15px; }
+  .pill { display:inline-block; font-size:12px; padding:2px 8px; border-radius:99px; border:1px solid var(--line); margin:4px 4px 0 0; color:var(--muted); }
+  .pill.s { color:var(--orange); border-color:var(--orange); } .pill.p { color:var(--green); border-color:var(--green); }
+  .card a { color:var(--orange); font-size:13px; margin-right:10px; }
+  dialog { background:#000; border:0; padding:0; border-radius:14px; } dialog video { display:block; max-height:85vh; max-width:92vw; }
+  dialog::backdrop { background:rgba(0,0,0,.8); }
+</style>
+</head>
+<body>
+<div id="login">
+  <h1>Dany <b>Explains</b></h1>
+  <div class="muted">Plán videí. Len pre pozvaných.</div>
+  <form id="f">
+    <label for="u">Meno</label><input id="u" autocomplete="username" required>
+    <label for="p">Heslo</label><input id="p" type="password" autocomplete="current-password" required>
+    <button class="primary" id="go">Prihlásiť</button>
+  </form>
+  <div id="err"></div>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <h1>Dany <b>Explains</b></h1>
+    <span class="muted" id="built"></span>
+    <span class="spacer"></span>
+    <select id="flt"><option value="scheduled">Naplánované</option><option value="published">Zverejnené</option><option value="all">Všetky</option></select>
+    <input id="q" placeholder="Hľadať…" size="14">
+    <button id="out">Odhlásiť</button>
+  </header>
+  <main><div class="stats" id="stats"></div><div id="list"></div></main>
+</div>
+<dialog id="dlg"><video id="vid" controls playsinline></video></dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const ub = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const enc = new TextEncoder();
+let DATA = null;
+
+async function sha256hex(s) {
+  const h = await crypto.subtle.digest("SHA-256", enc.encode(s));
+  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+async function fetchJSON(u) { const r = await fetch(u + "?v=" + Date.now(), {cache:"no-store"}); if (!r.ok) throw new Error(u); return r.json(); }
+async function decryptData(raw) {
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+  const d = await fetchJSON("data.enc");
+  const pt = await crypto.subtle.decrypt({name:"AES-GCM", iv:ub(d.iv)}, key, ub(d.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+async function login(name, pw) {
+  const users = await fetchJSON("users.json");
+  const u = users[await sha256hex("dany-site:" + name.trim().toLowerCase())];
+  if (!u) throw new Error("bad");
+  const base = await crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveKey"]);
+  const kek = await crypto.subtle.deriveKey({name:"PBKDF2", hash:"SHA-256", salt:ub(u.salt), iterations:u.iter},
+                                            base, {name:"AES-GCM", length:256}, false, ["decrypt"]);
+  return new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM", iv:ub(u.iv)}, kek, ub(u.wrapped)));
+}
+function show(data) {
+  DATA = data; $("#login").hidden = true; $("#app").hidden = false;
+  $("#built").textContent = "aktualizované " + data.built; render();
+}
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const DAYS = ["nedeľa","pondelok","utorok","streda","štvrtok","piatok","sobota"];
+function render() {
+  const f = $("#flt").value, q = $("#q").value.trim().toLowerCase();
+  const all = DATA.episodes;
+  const sch = all.filter(e => e.status === "scheduled");
+  const next = sch[0];
+  $("#stats").innerHTML =
+    `<div class="stat"><b>${sch.length}</b><span class="muted">naplánovaných</span></div>` +
+    `<div class="stat"><b>${all.length - sch.length}</b><span class="muted">zverejnených</span></div>` +
+    (next ? `<div class="stat"><b>${esc(next.date)}</b><span class="muted">najbližšie: ep${next.ep}</span></div>` : "") +
+    (sch.length ? `<div class="stat"><b>${esc(sch[sch.length-1].date.slice(0,10))}</b><span class="muted">posledné naplánované</span></div>` : "");
+  let eps = all.filter(e => f === "all" || e.status === f);
+  if (q) eps = eps.filter(e => (e.title + " " + e.topic + " " + e.series + " ep" + e.ep).toLowerCase().includes(q));
+  if (f === "published") eps = eps.slice().reverse();
+  let html = "", day = "";
+  for (const e of eps) {
+    const d = e.date.slice(0, 10);
+    if (d !== day) {
+      if (day) html += "</div>";
+      day = d; const w = DAYS[new Date(d + "T12:00").getDay()];
+      html += `<div class="day">${esc(d)} · ${w}</div><div class="grid">`;
+    }
+    html += `<div class="card">${e.thumb ? `<img alt="" src="data:image/jpeg;base64,${e.thumb}">` : "<img alt=''>"}
+      <div><div class="muted">${esc(e.date.slice(11))} · ep${e.ep}</div><div class="t">${esc(e.title)}</div>
+      <span class="pill ${e.status === "scheduled" ? "s" : "p"}">${e.status === "scheduled" ? "naplánované" : "zverejnené"}</span>
+      ${e.series ? `<span class="pill">${esc(e.series)}</span>` : ""}${e.reworked ? `<span class="pill">nová verzia</span>` : ""}
+      <div style="margin-top:8px">${e.video ? `<a href="#" data-v="${esc(e.video)}">▶ prehrať</a>` : ""}${e.youtube ? `<a href="${esc(e.youtube)}" target="_blank" rel="noopener">YouTube</a>` : ""}</div></div></div>`;
+  }
+  if (day) html += "</div>";
+  $("#list").innerHTML = html || `<p class="muted">Nič tu nie je.</p>`;
+}
+$("#list").addEventListener("click", ev => {
+  const a = ev.target.closest("a[data-v]"); if (!a) return;
+  ev.preventDefault(); $("#vid").src = a.dataset.v; $("#dlg").showModal(); $("#vid").play();
+});
+$("#dlg").addEventListener("click", ev => { if (ev.target === $("#dlg")) { $("#vid").pause(); $("#dlg").close(); } });
+$("#dlg").addEventListener("close", () => $("#vid").pause());
+$("#flt").onchange = render; $("#q").oninput = render;
+$("#out").onclick = () => { sessionStorage.removeItem("dk"); location.reload(); };
+$("#f").onsubmit = async ev => {
+  ev.preventDefault(); $("#err").textContent = ""; $("#go").disabled = true; $("#go").textContent = "Overujem…";
+  try {
+    const raw = await login($("#u").value, $("#p").value);
+    sessionStorage.setItem("dk", btoa(String.fromCharCode(...raw)));
+    show(await decryptData(raw));
+  } catch (e) { $("#err").textContent = "Nesprávne meno alebo heslo."; }
+  $("#go").disabled = false; $("#go").textContent = "Prihlásiť";
+};
+(async () => { const k = sessionStorage.getItem("dk"); if (k) try { show(await decryptData(ub(k))); } catch (e) { sessionStorage.removeItem("dk"); } })();
+</script>
+</body>
+</html>
