@@ -40,7 +40,7 @@
   <h1>Dany <b>Explains</b></h1>
   <div class="muted">Plán videí. Len pre pozvaných.</div>
   <form id="f">
-    <label for="u">Meno</label><input id="u" autocomplete="username" required>
+    <label for="u">Email</label><input id="u" type="email" inputmode="email" autocomplete="username" required>
     <label for="p">Heslo</label><input id="p" type="password" autocomplete="current-password" required>
     <button class="primary" id="go">Prihlásiť</button>
   </form>
@@ -136,7 +136,7 @@ $("#f").onsubmit = async ev => {
     const raw = await login($("#u").value, $("#p").value);
     sessionStorage.setItem("dk", btoa(String.fromCharCode(...raw)));
     show(await decryptData(raw));
-  } catch (e) { $("#err").textContent = "Nesprávne meno alebo heslo."; }
+  } catch (e) { $("#err").textContent = "Nesprávny email alebo heslo."; }
   $("#go").disabled = false; $("#go").textContent = "Prihlásiť";
 };
 (async () => { const k = sessionStorage.getItem("dk"); if (k) try { show(await decryptData(ub(k))); } catch (e) { sessionStorage.removeItem("dk"); } })();
