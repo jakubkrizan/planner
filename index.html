@@ -31,8 +31,20 @@
   .pill { display:inline-block; font-size:12px; padding:2px 8px; border-radius:99px; border:1px solid var(--line); margin:4px 4px 0 0; color:var(--muted); }
   .pill.s { color:var(--orange); border-color:var(--orange); } .pill.p { color:var(--green); border-color:var(--green); }
   .card a { color:var(--orange); font-size:13px; margin-right:10px; }
-  dialog { background:#000; border:0; padding:0; border-radius:14px; } dialog video { display:block; max-height:85vh; max-width:92vw; }
-  dialog::backdrop { background:rgba(0,0,0,.8); }
+  .th { position:relative; flex:none; width:78px; height:139px; border:0; padding:0; border-radius:8px; overflow:hidden; background:#000; cursor:pointer; }
+  .th img { width:100%; height:100%; object-fit:cover; display:block; }
+  .th .pl { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; }
+  .th .pl i { width:38px; height:38px; border-radius:50%; background:rgba(0,0,0,.6); border:2px solid #fff; display:flex; align-items:center; justify-content:center; font-style:normal; color:#fff; font-size:15px; padding-left:3px; }
+  .card .pbtn { display:inline-block; background:var(--orange); color:#111; font-weight:700; border-radius:99px; padding:7px 14px; font-size:14px; text-decoration:none; }
+  #pl { position:fixed; inset:0; z-index:100; background:#000; display:none; flex-direction:column; }
+  #pl.open { display:flex; }
+  #pl .bar { display:flex; align-items:center; gap:10px; padding:calc(8px + env(safe-area-inset-top)) 12px 8px; color:#fff; }
+  #pl .bar b { flex:1; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #pl .x { width:44px; height:44px; border-radius:50%; border:0; background:#222; color:#fff; font-size:24px; cursor:pointer; flex:none; }
+  #pl .wrap { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:0 0 env(safe-area-inset-bottom); }
+  #pl video { width:100%; height:100%; object-fit:contain; background:#000; }
+  @media (min-width:800px) { #pl { background:rgba(0,0,0,.92); } #pl .wrap { padding:0 0 24px; } #pl video { width:auto; max-width:94vw; height:100%; border-radius:14px; } }
+  #pl .err { color:#ccc; text-align:center; padding:12px; font-size:14px; display:none; } #pl .err a { color:var(--orange); }
 </style>
 </head>
 <body>
@@ -58,7 +70,9 @@
   </header>
   <main><div class="stats" id="stats"></div><div id="list"></div></main>
 </div>
-<dialog id="dlg"><video id="vid" controls playsinline></video></dialog>
+<div id="pl" role="dialog" aria-modal="true"><div class="bar"><b id="plt"></b><button class="x" id="plx" aria-label="Zavrieť">×</button></div>
+<div class="wrap"><video id="vid" controls playsinline webkit-playsinline preload="metadata"></video></div>
+<div class="err" id="plerr">Video sa nepodarilo načítať. <a id="pll" href="#" target="_blank" rel="noopener">Otvoriť priamo</a></div></div>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -113,21 +127,44 @@ function render() {
       day = d; const w = DAYS[new Date(d + "T12:00").getDay()];
       html += `<div class="day">${esc(d)} · ${w}</div><div class="grid">`;
     }
-    html += `<div class="card">${e.thumb ? `<img alt="" src="data:image/jpeg;base64,${e.thumb}">` : "<img alt=''>"}
+    html += `<div class="card">${e.video ? `<button class="th" data-i="${all.indexOf(e)}" aria-label="Prehrať">${e.thumb ? `<img alt="" src="data:image/jpeg;base64,${e.thumb}">` : ""}<span class="pl"><i>▶</i></span></button>` : `<div class="th">${e.thumb ? `<img alt="" src="data:image/jpeg;base64,${e.thumb}">` : ""}</div>`}
       <div><div class="muted">${esc(e.date.slice(11))} · ep${e.ep}</div><div class="t">${esc(e.title)}</div>
       <span class="pill ${e.status === "scheduled" ? "s" : "p"}">${e.status === "scheduled" ? "naplánované" : "zverejnené"}</span>
       ${e.series ? `<span class="pill">${esc(e.series)}</span>` : ""}${e.reworked ? `<span class="pill">nová verzia</span>` : ""}
-      <div style="margin-top:8px">${e.video ? `<a href="#" data-v="${esc(e.video)}">▶ prehrať</a>` : ""}${e.youtube ? `<a href="${esc(e.youtube)}" target="_blank" rel="noopener">YouTube</a>` : ""}</div></div></div>`;
+      <div style="margin-top:8px">${e.video ? `<a href="#" class="pbtn" data-i="${all.indexOf(e)}">▶ Prehrať</a> ` : ""}${e.youtube ? `<a href="${esc(e.youtube)}" target="_blank" rel="noopener">YouTube</a>` : ""}</div></div></div>`;
   }
   if (day) html += "</div>";
   $("#list").innerHTML = html || `<p class="muted">Nič tu nie je.</p>`;
 }
-$("#list").addEventListener("click", ev => {
-  const a = ev.target.closest("a[data-v]"); if (!a) return;
-  ev.preventDefault(); $("#vid").src = a.dataset.v; $("#dlg").showModal(); $("#vid").play();
+function openPlayer(e) {
+  const v = $("#vid");
+  $("#plt").textContent = "ep" + e.ep + " · " + e.title; $("#plerr").style.display = "none"; $("#pll").href = e.video;
+  v.poster = e.thumb ? "data:image/jpeg;base64," + e.thumb : ""; v.src = e.video;
+  $("#pl").classList.add("open"); document.body.style.overflow = "hidden";
+  if (!history.state || !history.state.pl) history.pushState({ pl: 1 }, "");
+  const pr = v.play(); if (pr) pr.catch(() => {});   // if autoplay is blocked, the user taps play in the controls
+}
+function closePlayer(fromHistory) {
+  if (!$("#pl").classList.contains("open")) return;
+  const v = $("#vid"); v.pause(); v.removeAttribute("src"); v.load();
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  $("#pl").classList.remove("open"); document.body.style.overflow = "";
+  if (!fromHistory && history.state && history.state.pl) history.back();
+}
+$("#vid").addEventListener("error", () => { if ($("#vid").getAttribute("src")) $("#plerr").style.display = "block"; });
+$("#plx").onclick = () => closePlayer(false);
+window.addEventListener("popstate", () => closePlayer(true));          // phone back button closes the video
+document.addEventListener("keydown", ev => {
+  if (!$("#pl").classList.contains("open")) return;
+  const v = $("#vid");
+  if (ev.key === "Escape") closePlayer(false);
+  else if (ev.key === " " || ev.key === "k") { ev.preventDefault(); v.paused ? v.play() : v.pause(); }
+  else if (ev.key === "f") { (v.requestFullscreen || v.webkitEnterFullscreen || (() => {})).call(v); }
 });
-$("#dlg").addEventListener("click", ev => { if (ev.target === $("#dlg")) { $("#vid").pause(); $("#dlg").close(); } });
-$("#dlg").addEventListener("close", () => $("#vid").pause());
+$("#list").addEventListener("click", ev => {
+  const a = ev.target.closest("[data-i]"); if (!a) return;
+  ev.preventDefault(); openPlayer(DATA.episodes[+a.dataset.i]);
+});
 $("#flt").onchange = render; $("#q").oninput = render;
 $("#out").onclick = () => { localStorage.removeItem("dk"); location.reload(); };
 $("#f").onsubmit = async ev => {
