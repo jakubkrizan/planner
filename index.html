@@ -129,17 +129,17 @@ $("#list").addEventListener("click", ev => {
 $("#dlg").addEventListener("click", ev => { if (ev.target === $("#dlg")) { $("#vid").pause(); $("#dlg").close(); } });
 $("#dlg").addEventListener("close", () => $("#vid").pause());
 $("#flt").onchange = render; $("#q").oninput = render;
-$("#out").onclick = () => { sessionStorage.removeItem("dk"); location.reload(); };
+$("#out").onclick = () => { localStorage.removeItem("dk"); location.reload(); };
 $("#f").onsubmit = async ev => {
   ev.preventDefault(); $("#err").textContent = ""; $("#go").disabled = true; $("#go").textContent = "Overujem…";
   try {
     const raw = await login($("#u").value, $("#p").value);
-    sessionStorage.setItem("dk", btoa(String.fromCharCode(...raw)));
+    localStorage.setItem("dk", btoa(String.fromCharCode(...raw)));
     show(await decryptData(raw));
   } catch (e) { $("#err").textContent = "Nesprávny email alebo heslo."; }
   $("#go").disabled = false; $("#go").textContent = "Prihlásiť";
 };
-(async () => { const k = sessionStorage.getItem("dk"); if (k) try { show(await decryptData(ub(k))); } catch (e) { sessionStorage.removeItem("dk"); } })();
+(async () => { const k = localStorage.getItem("dk"); if (k) try { show(await decryptData(ub(k))); } catch (e) { localStorage.removeItem("dk"); } })();
 </script>
 </body>
 </html>
